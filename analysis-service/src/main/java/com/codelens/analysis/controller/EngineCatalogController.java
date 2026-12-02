@@ -1,5 +1,6 @@
 package com.codelens.analysis.controller;
 
+import com.codelens.analysis.ai.CodeReviewClient;
 import com.codelens.analysis.dto.EngineInfoDto;
 import com.codelens.analysis.engine.AdvisoryDatabase;
 import com.codelens.analysis.engine.AnalysisEngine;
@@ -7,6 +8,7 @@ import com.codelens.analysis.engine.LanguageRegistry;
 import com.codelens.analysis.engine.RuleCatalog;
 import com.codelens.analysis.engine.model.LanguageProfile;
 import com.codelens.analysis.engine.model.RuleDefinition;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,13 +28,16 @@ public class EngineCatalogController {
     private final LanguageRegistry languageRegistry;
     private final AdvisoryDatabase advisoryDatabase;
     private final AnalysisEngine engine;
+    private final ObjectProvider<CodeReviewClient> aiClient;
 
     public EngineCatalogController(RuleCatalog ruleCatalog, LanguageRegistry languageRegistry,
-                                   AdvisoryDatabase advisoryDatabase, AnalysisEngine engine) {
+                                   AdvisoryDatabase advisoryDatabase, AnalysisEngine engine,
+                                   ObjectProvider<CodeReviewClient> aiClient) {
         this.ruleCatalog = ruleCatalog;
         this.languageRegistry = languageRegistry;
         this.advisoryDatabase = advisoryDatabase;
         this.engine = engine;
+        this.aiClient = aiClient;
     }
 
     @GetMapping("/rules")
@@ -48,7 +53,8 @@ public class EngineCatalogController {
                 ruleCatalog.size(),
                 advisoryDatabase.advisoryCount(),
                 advisoryDatabase.manifestFormats().size(),
-                ruleCatalog.loadErrors());
+                ruleCatalog.loadErrors(),
+                aiClient.stream().map(CodeReviewClient::model).findFirst().orElse(null));
     }
 
     /** Lenguajes reconocidos y sus extensiones, incluido el perfil generico. */

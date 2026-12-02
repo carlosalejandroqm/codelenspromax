@@ -3,9 +3,11 @@ package com.codelens.analysis.engine;
 import com.codelens.analysis.config.AnalysisProperties;
 import com.codelens.analysis.engine.model.*;
 import com.codelens.analysis.engine.spi.FileAnalyzer;
+import com.codelens.analysis.engine.spi.FindingReviewer;
 import com.codelens.analysis.engine.spi.ProjectAnalyzer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -17,7 +19,9 @@ import java.util.stream.Collectors;
  *
  * El pipeline es fijo y el conocimiento es enchufable: normaliza cada archivo,
  * pasa todos los {@link FileAnalyzer} sobre el, luego todos los
- * {@link ProjectAnalyzer} sobre el conjunto y finalmente calcula las notas.
+ * {@link ProjectAnalyzer} sobre el conjunto, deja que los {@link FindingReviewer}
+ * (la revision con IA, si esta activa) corrijan y amplien los hallazgos y
+ * finalmente calcula las notas.
  * Spring inyecta las dos listas, asi que un analizador nuevo entra al pipeline
  * solo por existir como bean.
  */
@@ -31,6 +35,7 @@ public class AnalysisEngine {
     private final ScoreCalculator scoreCalculator;
     private final List<FileAnalyzer> fileAnalyzers;
     private final List<ProjectAnalyzer> projectAnalyzers;
+    private final List<FindingReviewer> reviewers;
     private final AnalysisProperties properties;
 
     public AnalysisEngine(LanguageRegistry languageRegistry,
@@ -38,12 +43,15 @@ public class AnalysisEngine {
                           ScoreCalculator scoreCalculator,
                           List<FileAnalyzer> fileAnalyzers,
                           List<ProjectAnalyzer> projectAnalyzers,
+                          ObjectProvider<FindingReviewer> reviewers,
                           AnalysisProperties properties) {
         this.languageRegistry = languageRegistry;
         this.normalizer = normalizer;
         this.scoreCalculator = scoreCalculator;
         this.fileAnalyzers = fileAnalyzers;
         this.projectAnalyzers = projectAnalyzers;
+        // Puede no haber ninguno (revision con IA apagada); ObjectProvider lo tolera.
+        this.reviewers = reviewers.orderedStream().toList();
         this.properties = properties;
     }
 
@@ -80,6 +88,15 @@ public class AnalysisEngine {
                 analyzer.analyze(context, collector);
             } catch (RuntimeException e) {
                 log.warn("El analizador de proyecto {} fallo: {}", analyzer.id(), e.toString());
+            }
+        }
+
+        for (FindingReviewer reviewer : reviewers) {
+            try {
+                reviewer.review(context, collector);
+            } catch (RuntimeException e) {
+                // La revision es un extra: si falla se conservan los hallazgos estaticos.
+                log.warn("El revisor {} fallo: {}", reviewer.id(), e.toString());
             }
         }
 
@@ -124,9 +141,11 @@ public class AnalysisEngine {
 
     /** Analizadores activos, para exponerlos como metadato del analisis. */
     public List<String> activeAnalyzers() {
-        return java.util.stream.Stream.concat(
+        return java.util.stream.Stream.of(
                         fileAnalyzers.stream().map(FileAnalyzer::id),
-                        projectAnalyzers.stream().map(ProjectAnalyzer::id))
+                        projectAnalyzers.stream().map(ProjectAnalyzer::id),
+                        reviewers.stream().map(FindingReviewer::id))
+                .flatMap(Function.identity())
                 .sorted()
                 .collect(Collectors.toList());
     }

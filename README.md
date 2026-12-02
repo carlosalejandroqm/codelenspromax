@@ -39,6 +39,9 @@ los hallazgos (archivo y línea) y un plan de acción priorizado.
 | `analysis-service` | 8082 | Motor de reglas: seguridad (inyección, secretos, criptografía), dependencias vulnerables, complejidad, duplicación y deuda técnica. | H2 `analysis-db` |
 | `report-service` | 8083 | Veredicto, resumen ejecutivo y recomendaciones priorizadas (P0–P3). Exporta a Markdown y HTML. | H2 `report-db` |
 
+El `analysis-service` puede además pedirle a **Claude** (API de Anthropic) que revise el código: ver
+[Revisión con IA](#revisión-con-ia-claude).
+
 - Hay **una base de datos por servicio** y ninguna tabla es compartida.
 - Cada servicio tiene su propio `Dockerfile`.
 - Todos los errores usan el mismo formato: `{timestamp, status, error, message, path}`.
@@ -63,6 +66,7 @@ los hallazgos (archivo y línea) y un plan de acción priorizado.
 
 ```bash
 # 1) Backend: compila y levanta los 5 microservicios en segundo plano (usa Java 21 automáticamente)
+#    Opcional, para activar la revisión con IA:  export ANTHROPIC_API_KEY=sk-ant-...
 ./scripts/run-local.sh            # la primera vez tarda en bajar dependencias
 #    ./scripts/run-local.sh --skip-build   para arrancar sin recompilar
 
@@ -93,10 +97,77 @@ java -jar gateway/target/gateway.jar
 ### Opción C: Docker Compose (un contenedor por servicio)
 
 ```bash
-cp .env.example .env              # cambia JWT_SECRET
+cp .env.example .env              # cambia JWT_SECRET (y opcionalmente ANTHROPIC_API_KEY)
 docker compose up --build         # frontend http://localhost:4200 · gateway http://localhost:8080
 docker compose down               # (agrega -v para borrar los volúmenes de datos)
 ```
+
+## Revisión con IA (Claude)
+
+Las reglas estáticas son rápidas pero no entienden el código: no siguen el flujo de datos ni ven
+errores de lógica. Si defines `ANTHROPIC_API_KEY`, el `analysis-service` agrega una etapa después
+de las reglas en la que Claude revisa los archivos más relevantes y:
+
+1. **Juzga cada hallazgo estático.** Si es real, sube su confianza; si es un falso positivo, lo baja
+   a `INFO` con confianza 0.15 y queda marcado como *(Descartado por IA)*. Así deja de restar nota
+   y de aparecer en el plan de acción, pero sigue visible.
+2. **Encuentra errores nuevos** que las reglas no ven (nulos, recursos sin cerrar, concurrencia,
+   control de acceso, validación, errores de lógica…). Entran como reglas `AI-*`
+   (`AI-NULL-DEREFERENCE`, `AI-INJECTION`…) con su línea, evidencia y cómo corregirlo, y en la
+   interfaz llevan la etiqueta **IA**.
+
+Los de seguridad cuentan para la nota de seguridad; los bugs de lógica alimentan un sub-puntaje nuevo
+de salud, **Fiabilidad**, que solo aparece cuando la IA revisó el proyecto.
+
+Cómo está hecho (`analysis-service/src/main/java/com/codelens/analysis/ai/`):
+
+- SDK oficial `com.anthropic:anthropic-java` con **salida estructurada**: Claude responde siempre un
+  JSON con la forma de `FileReview` (no se parsea texto libre).
+- Cada archivo va numerado junto con sus hallazgos estáticos; las peticiones salen en paralelo con un
+  presupuesto de tiempo total (150 s) para no superar el timeout del gateway.
+- **Las líneas donde las reglas vieron un posible secreto se omiten** antes de enviar el archivo, y
+  los `.env` no se envían nunca.
+- Si la IA falla (sin saldo, clave inválida, red), el análisis termina igual con los hallazgos de
+  las reglas. Sin clave, la etapa ni se registra.
+
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | vacía (IA apagada) | Clave de la API. Se crea en <https://platform.claude.com>. |
+| `CODELENS_AI_MODEL` | `claude-opus-5-5` | `claude-sonnet-5-5` o `claude-haiku-5-5` cuestan menos. |
+| `CODELENS_AI_EFFORT` | `high` | `low`, `medium`, `high`, `xhigh`, `max`. Más esfuerzo = más preciso y más lento. |
+| `CODELENS_AI_MAX_FILES` | `15` | Archivos revisados por análisis (los de hallazgos más graves primero). |
+| `CODELENS_AI_TIME_BUDGET` | `150` | Segundos máximos de la etapa de IA. |
+| `CODELENS_AI_ENABLED` | `true` | Interruptor general. |
+
+> El código de los proyectos analizados se envía a la API de Anthropic. No actives la revisión con
+> IA sobre código que no tengas permiso de compartir con un tercero.
+
+Pruebas: `mvn -pl analysis-service test` (no llaman a la API: usan un cliente simulado y un servidor
+HTTP local que imita a Anthropic).
+
+## Despliegue en producción
+
+Toda la plataforma corre en **un servidor con Docker** (6 contenedores + Caddy para HTTPS automático).
+Se recomienda Ubuntu 24.04 con **4 GB de RAM** y 2 vCPU (las cinco JVM ocupan ~2.5 GB).
+
+```bash
+# 1) Una sola vez: preparar el servidor (Docker, swap, firewall)
+ssh usuario@IP 'sudo bash -s' < deploy/setup-server.sh
+
+# 2) Primer despliegue: copia el código y crea /opt/codelens/.env con un JWT_SECRET aleatorio
+./deploy/deploy.sh usuario@IP
+ssh usuario@IP nano /opt/codelens/.env      # completa DOMAIN y, si quieres IA, ANTHROPIC_API_KEY
+
+# 3) Construye y levanta todo; Caddy saca el certificado HTTPS solo
+./deploy/deploy.sh usuario@IP               # repetir este comando para cada actualización
+```
+
+- **Dominio:** sirve uno propio (registro `A` apuntando a la IP) o, sin dominio, `IP-con-guiones.sslip.io`
+  (por ejemplo `203-0-113-10.sslip.io`), que funciona con HTTPS sin comprar nada.
+- `docker-compose.prod.yml` solo publica los puertos 80/443 de Caddy, exige `JWT_SECRET` y `DOMAIN`,
+  apaga la consola H2 y rota los logs.
+- Los datos (bases H2, código importado, certificados) viven en volúmenes de Docker y sobreviven a
+  cada despliegue. Copia de seguridad: `docker run --rm -v codelens_analysis-data:/d -v $PWD:/b alpine tar czf /b/analysis.tgz -C /d .`
 
 ## Cómo probar
 
@@ -166,7 +237,7 @@ Todo exige `Authorization: Bearer <token>`, excepto `/auth/**`.
 | POST | `/reports` | report | `{analysisId}`. Genera veredicto y recomendaciones. |
 | GET | `/reports`, `/reports/{id}`, `/reports/{id}/markdown`, `/reports/{id}/html` | report | Historial y exportaciones. |
 
-Cada servicio expone `GET /actuator/health` y una consola H2 en `/h2-console` (solo para desarrollo).
+Cada servicio expone `GET /actuator/health` y una consola H2 en `/h2-console` (solo en desarrollo; en producción está apagada).
 
 ## Configuración (variables de entorno)
 
@@ -179,6 +250,8 @@ Cada servicio expone `GET /actuator/health` y una consola H2 en `/h2-console` (s
 | `SOURCE_SERVICE_URL` | analysis-service | `http://localhost:8081` |
 | `ANALYSIS_SERVICE_URL` | report-service | `http://localhost:8082` |
 | `GATEWAY_URL` | frontend (nginx en Docker) | `http://gateway:8080` |
+| `ANTHROPIC_API_KEY`, `CODELENS_AI_*` | analysis-service | IA apagada (ver [Revisión con IA](#revisión-con-ia-claude)) |
+| `DOMAIN` | Caddy y gateway (solo producción) | — |
 
 ## Estructura
 
@@ -188,10 +261,11 @@ primer-previo-microserv/
 ├── gateway/                # API Gateway + filtro JWT
 ├── user-service/           # usuarios y tokens
 ├── source-service/         # ingesta git / zip / carpeta
-├── analysis-service/       # motor de reglas (reglas en resources/rules/*.json)
+├── analysis-service/       # motor de reglas (resources/rules/*.json) + revisión con Claude (ai/)
 ├── report-service/         # reportes y playbooks de recomendaciones
 ├── frontend/               # Angular 18 (pages/, core/, shared/) + Dockerfile nginx
 ├── docs/                   # presentación del proyecto (PDF)
-├── docker-compose.yml
+├── docker-compose.yml      # + .override.yml (local) y .prod.yml (servidor)
+├── deploy/                 # setup-server.sh · deploy.sh · Caddyfile
 └── scripts/                # run-local.sh · stop-local.sh · smoke-test.sh
 ```

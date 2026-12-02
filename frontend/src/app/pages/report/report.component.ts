@@ -25,6 +25,7 @@ const SUB_SCORE_LABEL: Record<string, string> = {
   pruebas: 'Pruebas',
   deuda_declarada: 'Deuda declarada (TODO/FIXME)',
   anidamiento: 'Anidamiento',
+  fiabilidad: 'Fiabilidad (errores detectados por IA)',
 };
 
 /**
@@ -215,7 +216,10 @@ const SUB_SCORE_LABEL: Record<string, string> = {
                     <td><cl-severity-badge [severity]="f.severity" /></td>
                     <td class="finding">
                       <details>
-                        <summary>{{ f.title }}</summary>
+                        <summary>
+                          @if (isAiFinding(f)) { <span class="ai-tag" title="Detectado por la revision con IA">IA</span> }
+                          {{ f.title }}
+                        </summary>
                         <p>{{ f.description }}</p>
                         @if (f.evidence) { <pre class="evidence">{{ f.evidence }}</pre> }
                         @if (f.remediation) { <p><strong>Como corregirlo:</strong> {{ f.remediation }}</p> }
@@ -372,6 +376,11 @@ export class ReportComponent {
 
   severityLabel(severity: Severity): string {
     return SEVERITY_META[severity].label;
+  }
+
+  /** Los errores nuevos que encuentra Claude usan reglas AI-*. */
+  isAiFinding(finding: Finding): boolean {
+    return finding.ruleId.startsWith('AI-');
   }
 
   categoryLabel(category: string): string {

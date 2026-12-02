@@ -39,6 +39,24 @@ public class AnalysisCollector {
         return true;
     }
 
+    /**
+     * Sustituye un hallazgo ya aceptado por una version corregida (por ejemplo,
+     * con la confianza ajustada tras la revision con IA). Se compara por
+     * identidad, asi que hay que pasar la misma instancia que devolvio
+     * {@link #findings()}.
+     *
+     * @return true si se encontro y se sustituyo
+     */
+    public boolean revise(RawFinding original, RawFinding revised) {
+        for (int i = 0; i < findings.size(); i++) {
+            if (findings.get(i) == original) {
+                findings.set(i, revised);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void addMetrics(FileMetrics fileMetrics) {
         metrics.add(fileMetrics);
     }

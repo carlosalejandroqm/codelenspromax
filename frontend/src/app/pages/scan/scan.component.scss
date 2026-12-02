@@ -213,6 +213,16 @@
     font-size: 1.35rem;
     font-weight: 600;
   }
+
+  .engine__wide {
+    grid-column: 1 / -1;
+
+    dd {
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 @media (max-width: 860px) {

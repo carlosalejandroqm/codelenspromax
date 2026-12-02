@@ -1,0 +1,21 @@
+# Caddy obtiene y renueva el certificado HTTPS solo (Let's Encrypt).
+# DOMAIN viene de .env: un dominio propio (codelens.midominio.com) o, sin dominio,
+# la IP del servidor con sslip.io (por ejemplo 203-0-113-10.sslip.io).
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Mismo limite que nginx y el source-service para los .zip.
+	request_body {
+		max_size 200MB
+	}
+
+	# nginx (frontend) sirve la SPA y reenvia /api al gateway.
+	reverse_proxy frontend:80
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

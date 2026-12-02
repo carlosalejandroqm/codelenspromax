@@ -37,6 +37,14 @@ public record RawFinding(
         return new Builder(ruleId);
     }
 
+    /** Copia editable, para corregir un hallazgo sin perder el resto de sus campos. */
+    public Builder toBuilder() {
+        return new Builder(ruleId)
+                .title(title).description(description).category(category).severity(severity)
+                .confidence(confidence).cwe(cwe).owasp(owasp).filePath(filePath).lineNumber(lineNumber)
+                .evidence(evidence).language(language).remediation(remediation);
+    }
+
     /** Constructor fluido: los hallazgos tienen muchos campos opcionales. */
     public static final class Builder {
         private final String ruleId;

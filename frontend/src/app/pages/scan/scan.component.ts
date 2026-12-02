@@ -152,6 +152,7 @@ type SourceTab = 'zip' | 'folder' | 'git';
               <div><dt>Lenguajes</dt><dd>{{ info.languageProfiles }}</dd></div>
               <div><dt>Avisos de dependencias</dt><dd>{{ info.advisories }}</dd></div>
               <div><dt>Analizadores</dt><dd>{{ info.activeAnalyzers.length }}</dd></div>
+              <div class="engine__wide"><dt>Revision con IA</dt><dd>{{ info.aiModel ?? 'Desactivada' }}</dd></div>
             </dl>
           </section>
         }

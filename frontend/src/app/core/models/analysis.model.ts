@@ -89,4 +89,6 @@ export interface EngineInfo {
   advisories: number;
   manifestFormats: number;
   ruleLoadErrors: string[];
+  /** Modelo de Claude que revisa el codigo; null si la revision con IA esta apagada. */
+  aiModel: string | null;
 }

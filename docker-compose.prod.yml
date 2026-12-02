@@ -1,0 +1,69 @@
+# Produccion: un servidor con Docker, HTTPS automatico con Caddy (Let's Encrypt).
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Diferencias con local:
+#   - Solo Caddy publica puertos (80 y 443). El gateway y el frontend quedan en la red interna.
+#   - JWT_SECRET y DOMAIN son obligatorios (no hay valores por defecto inseguros).
+#   - La consola web de H2 esta apagada.
+#   - Los logs de los contenedores rotan para no llenar el disco.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-no-h2-console: &no-h2-console
+  SPRING_H2_CONSOLE_ENABLED: "false"
+
+services:
+  user-service:
+    logging: *logging
+    environment:
+      <<: *no-h2-console
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env (minimo 32 caracteres)}
+
+  source-service:
+    logging: *logging
+    environment:
+      <<: *no-h2-console
+
+  analysis-service:
+    logging: *logging
+    environment:
+      <<: *no-h2-console
+
+  report-service:
+    logging: *logging
+    environment:
+      <<: *no-h2-console
+
+  gateway:
+    logging: *logging
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env (minimo 32 caracteres)}
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN:?Define DOMAIN en .env}
+
+  frontend:
+    logging: *logging
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - frontend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Define DOMAIN en .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -12,6 +12,7 @@ import java.util.List;
  * @param advisories       avisos de dependencias en el catalogo offline
  * @param manifestFormats  formatos de manifiesto reconocidos
  * @param ruleLoadErrors   reglas descartadas y su motivo
+ * @param aiModel          modelo de Claude que revisa el codigo; null si la revision con IA esta apagada
  */
 public record EngineInfoDto(
         List<String> activeAnalyzers,
@@ -19,6 +20,7 @@ public record EngineInfoDto(
         int activeRules,
         int advisories,
         int manifestFormats,
-        List<String> ruleLoadErrors
+        List<String> ruleLoadErrors,
+        String aiModel
 ) {
 }

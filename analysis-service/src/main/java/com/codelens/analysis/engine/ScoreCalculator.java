@@ -1,5 +1,6 @@
 package com.codelens.analysis.engine;
 
+import com.codelens.analysis.ai.ClaudeCodeReviewer;
 import com.codelens.analysis.config.AnalysisProperties;
 import com.codelens.analysis.engine.analyzers.DuplicationAnalyzer;
 import com.codelens.analysis.engine.model.*;
@@ -28,6 +29,7 @@ public class ScoreCalculator {
     private static final double SECURITY_WEIGHT = 0.60;
     private static final double HEALTH_WEIGHT = 0.40;
     private static final double SECURITY_DECAY = 60.0;
+    private static final double RELIABILITY_DECAY = 40.0;
 
     private final AnalysisProperties properties;
 
@@ -106,6 +108,18 @@ public class ScoreCalculator {
 
         double avgNesting = metrics.stream().mapToInt(FileMetrics::maxNestingDepth).average().orElse(0);
         scores.put("anidamiento", clamp(100.0 - Math.max(0, avgNesting - 3) * 15.0));
+
+        // Solo existe si la IA reviso el codigo: sin revision no hay forma de medir errores de logica
+        // y un 100 fijo inflaria la nota de salud.
+        if (gauges.getOrDefault(ClaudeCodeReviewer.GAUGE_FILES_REVIEWED, 0.0) > 0) {
+            double bugPenalty = findings.stream()
+                    .filter(f -> f.category() == FindingCategory.MAINTAINABILITY
+                            && f.ruleId().startsWith(ClaudeCodeReviewer.RULE_PREFIX))
+                    .mapToDouble(f -> f.severity().getPenalty() * f.confidence())
+                    .sum();
+            double kilolines = Math.max(0.2, codeLines / 1000.0);
+            scores.put("fiabilidad", clamp(100.0 * Math.exp(-bugPenalty / Math.sqrt(kilolines) / RELIABILITY_DECAY)));
+        }
 
         return scores;
     }

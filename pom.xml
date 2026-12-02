@@ -29,6 +29,7 @@
     <jgit.version>6.9.0.202403050737-r</jgit.version>
     <commons-compress.version>1.26.2</commons-compress.version>
     <jjwt.version>0.12.6</jjwt.version>
+    <anthropic-java.version>3.16.0</anthropic-java.version>
   </properties>
 
   <dependencyManagement>

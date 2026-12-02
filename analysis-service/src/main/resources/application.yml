@@ -34,6 +34,20 @@ codelens:
     duplication-window-lines: 6
     secret-entropy-threshold: 4.0
     secret-min-length: 20
+    # Revision con Claude (opcional). Sin ANTHROPIC_API_KEY queda apagada y solo corren las reglas.
+    ai:
+      enabled: ${CODELENS_AI_ENABLED:true}
+      api-key: ${ANTHROPIC_API_KEY:}
+      model: ${CODELENS_AI_MODEL:claude-opus-5-5}
+      effort: ${CODELENS_AI_EFFORT:high}
+      max-files: ${CODELENS_AI_MAX_FILES:15}
+      max-file-chars: 60000
+      max-static-findings-per-file: 40
+      concurrency: ${CODELENS_AI_CONCURRENCY:4}
+      time-budget-seconds: ${CODELENS_AI_TIME_BUDGET:150}
+      max-tokens: 16000
+      refusal-fallback: true
+      skip-languages: generic,markdown,json,css,dotenv
 
 management:
   endpoints:

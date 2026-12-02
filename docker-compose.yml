@@ -1,6 +1,8 @@
 # CodeLens: un contenedor por microservicio.
-#   docker compose up --build   ->  http://localhost:4200 (frontend) y http://localhost:8080 (gateway)
-# Solo el frontend y el gateway se publican; los servicios de dominio quedan en la red interna.
+#   Local:      docker compose up --build   ->  http://localhost:4200 (frontend) y http://localhost:8080 (gateway)
+#               (los puertos los publica docker-compose.override.yml, que compose carga solo)
+#   Produccion: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Los servicios de dominio nunca se publican: quedan en la red interna.
 name: codelens
 
 x-java-service: &java-service
@@ -36,6 +38,11 @@ services:
     environment:
       <<: *java-env
       SOURCE_SERVICE_URL: http://source-service:8081
+      # Revision con Claude: opcional, se activa al definir la clave en .env
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CODELENS_AI_MODEL: ${CODELENS_AI_MODEL:-claude-opus-5-5}
+      CODELENS_AI_EFFORT: ${CODELENS_AI_EFFORT:-high}
+      CODELENS_AI_MAX_FILES: ${CODELENS_AI_MAX_FILES:-15}
     depends_on:
       - source-service
     volumes:
@@ -72,8 +79,6 @@ services:
       - source-service
       - analysis-service
       - report-service
-    ports:
-      - "8080:8080"
 
   frontend:
     build: ./frontend
@@ -82,8 +87,6 @@ services:
       GATEWAY_URL: http://gateway:8080
     depends_on:
       - gateway
-    ports:
-      - "4200:80"
 
 volumes:
   user-data:

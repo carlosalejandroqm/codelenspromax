@@ -261,6 +261,7 @@ public class MarkdownReportRenderer {
             case "pruebas" -> "Pruebas";
             case "deuda_declarada" -> "Deuda declarada";
             case "anidamiento" -> "Anidamiento";
+            case "fiabilidad" -> "Fiabilidad (revision IA)";
             default -> factor;
         };
     }
