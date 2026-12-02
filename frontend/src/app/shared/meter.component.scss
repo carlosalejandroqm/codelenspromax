@@ -31,6 +31,7 @@
 
 /* El track es un paso mas claro del mismo color del relleno. */
 .meter__track {
+  position: relative;
   height: 8px;
   border-radius: 999px;
   background: color-mix(in oklab, var(--meter-fill) 16%, var(--surface-2));
@@ -47,4 +48,14 @@
 .meter__status {
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+/* Umbral: una raya fina del color de la superficie que corta el track. */
+.meter__mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--surface-1);
 }

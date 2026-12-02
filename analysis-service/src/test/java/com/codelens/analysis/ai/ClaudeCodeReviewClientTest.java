@@ -59,7 +59,11 @@ class ClaudeCodeReviewClientTest {
                  "verdicts":[{"id":"S1","verdict":"CONFIRMED","reason":"id sin validar"}]}""";
         cannedResponse = message("end_turn", review);
 
-        FileReview result = client("claude-opus-5-5").review("Archivo: src/A.java");
+        ReviewResult reviewResult = client("claude-opus-5-5").review("Archivo: src/A.java");
+        assertThat(reviewResult.model()).isEqualTo("claude-opus-5-5");
+        assertThat(reviewResult.inputTokens()).isEqualTo(120);
+        assertThat(reviewResult.outputTokens()).isEqualTo(80);
+        FileReview result = reviewResult.review();
 
         assertThat(result.issues()).singleElement().satisfies(issue -> {
             assertThat(issue.kind()).isEqualTo(FileReview.IssueKind.NULL_DEREFERENCE);

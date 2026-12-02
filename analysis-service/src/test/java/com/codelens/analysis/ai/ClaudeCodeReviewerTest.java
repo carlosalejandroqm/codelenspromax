@@ -50,7 +50,7 @@ class ClaudeCodeReviewerTest {
                         new Verdict("s2", VerdictKind.FALSE_POSITIVE, "es una nota, no un defecto"),
                         new Verdict("S9", VerdictKind.CONFIRMED, "id inexistente")));
 
-        reviewer(message -> { sent.set(message); return answer; }, 15)
+        ReviewSummary summary = reviewer(message -> { sent.set(message); return answer; }, 15)
                 .review(new ProjectContext("demo", List.of(unit)), collector);
 
         // El secreto no sale del servicio y los hallazgos juzgables van numerados por linea.
@@ -67,13 +67,16 @@ class ClaudeCodeReviewerTest {
 
         RawFinding sqli = byRule(findings, "SQLI-CONCAT");
         assertThat(sqli.confidence()).isEqualTo(ClaudeCodeReviewer.CONFIRMED_CONFIDENCE);
-        assertThat(sqli.description()).contains("confirmado").contains("sin validar");
+        assertThat(sqli.aiVerdict()).isEqualTo(AiVerdict.CONFIRMED);
+        assertThat(sqli.aiNote()).isEqualTo("id llega del controlador sin validar");
 
         RawFinding todo = byRule(findings, "DEBT-TODO");
         assertThat(todo.severity()).isEqualTo(Severity.INFO);
         assertThat(todo.confidence()).isEqualTo(ClaudeCodeReviewer.DISMISSED_CONFIDENCE);
         assertThat(todo.title()).startsWith("(Descartado por IA)");
-        assertThat(todo.description()).contains("severidad original: LOW");
+        assertThat(todo.aiVerdict()).isEqualTo(AiVerdict.DISMISSED);
+        assertThat(todo.originalSeverity()).isEqualTo(Severity.LOW);
+        assertThat(todo.aiNote()).isEqualTo("es una nota, no un defecto");
 
         RawFinding bug = byRule(findings, "AI-NULL-DEREFERENCE");
         assertThat(bug.category()).isEqualTo(FindingCategory.MAINTAINABILITY);
@@ -82,6 +85,22 @@ class ClaudeCodeReviewerTest {
         assertThat(bug.evidence()).isEqualTo("return u.normalize();");
         assertThat(bug.cwe()).isEqualTo("CWE-476");
         assertThat(bug.filePath()).isEqualTo(PATH);
+        assertThat(bug.aiVerdict()).isEqualTo(AiVerdict.ADDED);
+        assertThat(byRule(findings, "SECRET-STRIPE").aiVerdict()).isNull();
+
+        // El resumen alimenta la seccion "Como intervino la IA" del reporte.
+        assertThat(summary.filesSelected()).isEqualTo(1);
+        assertThat(summary.filesReviewed()).isEqualTo(1);
+        assertThat(summary.judged()).isEqualTo(2);
+        assertThat(summary.confirmed()).isEqualTo(1);
+        assertThat(summary.dismissed()).isEqualTo(1);
+        assertThat(summary.unsure()).isZero();
+        assertThat(summary.added()).isEqualTo(1);
+        assertThat(summary.inputTokens()).isEqualTo(100);
+        assertThat(summary.outputTokens()).isEqualTo(50);
+        assertThat(summary.model()).isEqualTo("stub-model");
+        assertThat(summary.reviewedFiles()).containsExactly(PATH);
+        assertThat(summary.note()).isNull();
 
         assertThat(collector.gauges())
                 .containsEntry(ClaudeCodeReviewer.GAUGE_FILES_REVIEWED, 1.0)
@@ -96,11 +115,14 @@ class ClaudeCodeReviewerTest {
         RawFinding sqli = finding("SQLI-CONCAT", FindingCategory.SECURITY, Severity.HIGH, 5);
         collector.add(sqli);
 
-        reviewer(message -> { throw new AiReviewException("rechazado"); }, 15)
+        ReviewSummary summary = reviewer(message -> { throw new AiReviewException("rechazado"); }, 15)
                 .review(new ProjectContext("demo", List.of(unit(PATH, "java", SOURCE, false))), collector);
 
         assertThat(collector.findings()).containsExactly(sqli);
         assertThat(collector.gauges()).containsEntry(ClaudeCodeReviewer.GAUGE_FILES_REVIEWED, 0.0);
+        assertThat(summary.filesReviewed()).isZero();
+        assertThat(summary.filesFailed()).isEqualTo(1);
+        assertThat(summary.note()).contains("no se pudieron revisar").contains("rechazado");
     }
 
     @Test
@@ -128,7 +150,9 @@ class ClaudeCodeReviewerTest {
         props.setMaxFiles(maxFiles);
         props.setTimeBudgetSeconds(10);
         CodeReviewClient client = new CodeReviewClient() {
-            @Override public FileReview review(String userMessage) { return fn.apply(userMessage); }
+            @Override public ReviewResult review(String userMessage) {
+                return new ReviewResult(fn.apply(userMessage), "stub-model", 100, 50);
+            }
             @Override public String model() { return "stub"; }
         };
         return new ClaudeCodeReviewer(client, props);

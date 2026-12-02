@@ -1,0 +1,159 @@
+<section class="card ai" aria-labelledby="ai-title">
+  <header class="ai__head">
+    <div>
+      <h2 id="ai-title" class="card__title">Como intervino la IA</h2>
+      @if (ai(); as ai) {
+        <p class="ai__sub">Revision de codigo con <span class="mono">{{ ai.model }}</span> despues de las reglas estaticas</p>
+      }
+    </div>
+    @if (ai(); as ai) {
+      <span class="ai__badge" [class.ai__badge--warn]="ai.filesReviewed === 0">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.5l1.6 3.6 3.9.4-2.9 2.6.8 3.9L8 10l-3.4 2 .8-3.9L2.5 5.5l3.9-.4z" fill="currentColor" /></svg>
+        {{ ai.filesReviewed === 0 ? 'IA sin resultados' : 'Revisado con IA' }}
+      </span>
+    } @else {
+      <span class="ai__badge ai__badge--off">Solo reglas</span>
+    }
+  </header>
+
+  @if (!ai()) {
+    <!-- Analisis hecho sin IA: explicar que habria aportado y como activarla. -->
+    <p class="ai__lead">
+      Este analisis se hizo solo con las reglas estaticas (patrones, entropia y metricas). Son rapidas, pero no entienden
+      el codigo: no siguen el flujo de los datos ni ven errores de logica.
+    </p>
+    <ol class="ai-steps">
+      <li><strong>Juzga cada hallazgo de las reglas.</strong> Si es real lo confirma; si es un falso positivo lo baja a informativo para que no reste nota.</li>
+      <li><strong>Encuentra errores que las reglas no ven:</strong> nulos, recursos sin cerrar, concurrencia, control de acceso, errores de logica.</li>
+      <li><strong>Protege tus secretos:</strong> las lineas con posibles credenciales y los archivos .env nunca se envian.</li>
+    </ol>
+    <p class="ai__hint">Para activarla define <code>ANTHROPIC_API_KEY</code> en el analysis-service y vuelve a analizar el proyecto.</p>
+  } @else if (ai()!.filesReviewed === 0) {
+    <div class="alert alert--warning" role="status">
+      <strong>La IA no pudo revisar ningun archivo</strong>, asi que el resultado es el de las reglas estaticas.
+      @if (ai()!.note) { <span>{{ ai()!.note }}</span> }
+    </div>
+  } @else {
+    @if (ai(); as ai) {
+      <p class="ai__lead">{{ narrative() }}</p>
+
+      <!-- Flujo: reglas -> IA -> resultado -->
+      <ol class="flow" aria-label="Flujo del analisis">
+        <li class="flow__step">
+          <span class="flow__eyebrow">1 · Reglas estaticas</span>
+          <span class="flow__value">{{ staticTotal() }}</span>
+          <span class="flow__caption">hallazgos en {{ analysis().filesAnalyzed }} archivos</span>
+        </li>
+        <li class="flow__step flow__step--ai">
+          <span class="flow__eyebrow">2 · Revision con IA</span>
+          <span class="flow__value">{{ ai.filesReviewed }}<span class="flow__of">/{{ ai.filesSelected }}</span></span>
+          <span class="flow__caption">archivos revisados · {{ ai.judged }} hallazgos juzgados</span>
+        </li>
+        <li class="flow__step">
+          <span class="flow__eyebrow">3 · Resultado</span>
+          <span class="flow__value">{{ findings().length }}</span>
+          <span class="flow__caption">+{{ ai.added }} nuevos · −{{ ai.dismissed }} descartados · {{ ai.confirmed }} confirmados</span>
+        </li>
+      </ol>
+
+      <div class="ai__tiles">
+        <cl-stat-tile label="Errores nuevos" [value]="ai.added" note="que las reglas no ven" />
+        <cl-stat-tile label="Confirmados" [value]="ai.confirmed" note="hallazgos reales" />
+        <cl-stat-tile label="Falsos positivos" [value]="ai.dismissed" note="descartados" />
+        <cl-stat-tile label="Tiempo de la IA" [value]="(ai.durationMillis / 1000 | number: '1.0-1') ?? ''" unit="s" />
+        <cl-stat-tile label="Tokens" [value]="tokens()" note="entrada + salida" />
+      </div>
+
+      <div class="ai__charts">
+        <div class="ai__panel">
+          <h3 class="ai__panel-title">Veredicto sobre los {{ staticTotal() }} hallazgos de las reglas</h3>
+          <cl-segmented-bar [parts]="verdictParts()" caption="Veredicto de la IA sobre los hallazgos de las reglas" valueHeader="Hallazgos" />
+          <p class="ai__note">
+            "Sin cambios" incluye los que la IA dejo sin decidir ({{ ai.unsure }}) y los que no se le enviaron: secretos
+            (se omiten a proposito), metricas de salud y archivos fuera de los {{ ai.filesSelected }} revisados.
+          </p>
+        </div>
+
+        @if (scoreRows().length) {
+          <div class="ai__panel">
+            <h3 class="ai__panel-title">Efecto en la nota</h3>
+            <cl-dumbbell [rows]="scoreRows()" caption="Puntajes solo con reglas y con la revision de IA" beforeLabel="Solo reglas" afterLabel="Con IA" />
+            <p class="ai__note">
+              Confirmar un hallazgo sube su peso; descartarlo casi lo anula. Los errores nuevos de seguridad restan en Seguridad
+              y los de logica en el sub-puntaje Fiabilidad.
+            </p>
+          </div>
+        }
+      </div>
+
+      @if (kindRows().length) {
+        <div class="ai__panel">
+          <h3 class="ai__panel-title">Errores nuevos por tipo</h3>
+          <cl-stacked-bars [series]="kindSeries" [rows]="kindRows()" caption="Errores nuevos encontrados por la IA, por tipo" rowHeader="Tipo" unit="errores" labelWidth="12rem" />
+        </div>
+      }
+
+      <div class="ai__lists">
+        <div class="ai__panel">
+          <div class="ai__list-head">
+            <h3 class="ai__panel-title">Errores nuevos que encontro</h3>
+            @if (added().length) {
+              <button type="button" class="link-btn" (click)="showFindings.emit('ADDED')">Ver los {{ added().length }} en la tabla</button>
+            }
+          </div>
+          @if (topAdded().length) {
+            <ul class="items">
+              @for (f of topAdded(); track f.id) {
+                <li class="item">
+                  <cl-severity-badge [severity]="f.severity" />
+                  <div class="item__body">
+                    <span class="item__title">{{ f.title }}</span>
+                    <span class="item__loc mono">{{ locationOf(f) }}</span>
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="viz-empty">No encontro errores adicionales a los de las reglas.</p>
+          }
+        </div>
+
+        <div class="ai__panel">
+          <div class="ai__list-head">
+            <h3 class="ai__panel-title">Falsos positivos descartados</h3>
+            @if (dismissed().length) {
+              <button type="button" class="link-btn" (click)="showFindings.emit('DISMISSED')">Ver los {{ dismissed().length }} en la tabla</button>
+            }
+          </div>
+          @if (topDismissed().length) {
+            <ul class="items">
+              @for (f of topDismissed(); track f.id) {
+                <li class="item">
+                  <span class="item__was" [title]="'Severidad original: ' + severityLabel(f)">{{ severityLabel(f) }}</span>
+                  <div class="item__body">
+                    <span class="item__title">{{ displayTitle(f) }}</span>
+                    <span class="item__loc mono">{{ locationOf(f) }}</span>
+                    @if (f.aiNote) { <span class="item__reason">{{ f.aiNote }}</span> }
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="viz-empty">Todos los hallazgos juzgados resultaron reales o quedaron sin decidir.</p>
+          }
+        </div>
+      </div>
+
+      <details class="ai__files">
+        <summary>Archivos que reviso la IA ({{ ai.reviewedFiles.length }})</summary>
+        <ol>
+          @for (path of ai.reviewedFiles; track path) { <li class="mono">{{ path }}</li> }
+        </ol>
+      </details>
+
+      @if (ai.note) {
+        <p class="ai__warn" role="status">{{ ai.note }}</p>
+      }
+    }
+  }
+</section>

@@ -2,6 +2,7 @@ package com.codelens.analysis.engine.spi;
 
 import com.codelens.analysis.engine.AnalysisCollector;
 import com.codelens.analysis.engine.model.ProjectContext;
+import com.codelens.analysis.engine.model.ReviewSummary;
 
 /**
  * Etapa de revision que corre despues de todos los analizadores y antes de
@@ -13,5 +14,6 @@ public interface FindingReviewer {
 
     String id();
 
-    void review(ProjectContext context, AnalysisCollector collector);
+    /** @return que hizo la revision, para mostrarlo en el reporte; null si no reviso nada */
+    ReviewSummary review(ProjectContext context, AnalysisCollector collector);
 }

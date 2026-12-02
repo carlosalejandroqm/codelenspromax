@@ -34,12 +34,16 @@ public class AiReviewConfig {
     @Bean
     @Conditional(Active.class)
     AnthropicClient anthropicClient(AiReviewProperties properties) {
-        return AnthropicOkHttpClient.builder()
+        AnthropicOkHttpClient.Builder builder = AnthropicOkHttpClient.builder()
                 .apiKey(properties.getApiKey())
                 // Ninguna peticion puede durar mas que el presupuesto de la revision completa.
                 .timeout(Duration.ofSeconds(properties.getTimeBudgetSeconds()))
-                .maxRetries(2)
-                .build();
+                .maxRetries(2);
+        if (properties.getBaseUrl() != null && !properties.getBaseUrl().isBlank()) {
+            log.info("Revision IA usando la URL base {}", properties.getBaseUrl());
+            builder.baseUrl(properties.getBaseUrl());
+        }
+        return builder.build();
     }
 
     @Bean

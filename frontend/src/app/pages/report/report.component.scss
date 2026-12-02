@@ -254,6 +254,26 @@
   }
 }
 
+.ai-verdict {
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 0.85rem;
+}
+
+.ai-tag--outline {
+  background: transparent !important;
+  color: var(--accent) !important;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ai-tag--muted {
+  background: var(--surface-2) !important;
+  color: var(--text-secondary) !important;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
 .ai-tag {
   display: inline-block;
   margin-right: 0.35rem;
@@ -312,5 +332,40 @@
 
   .tiles {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* --- graficos --- */
+.grid--wide {
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+}
+
+.card__lead {
+  margin: -0.35rem 0 0.9rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.subscores--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 1rem 1.75rem;
+}
+
+.composition {
+  margin-top: 0.4rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--grid);
+}
+
+.composition__title {
+  margin: 0 0 0.5rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .grid--wide {
+    grid-template-columns: 1fr;
   }
 }

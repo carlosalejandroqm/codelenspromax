@@ -8,6 +8,7 @@ import com.codelens.analysis.engine.AnalysisEngine;
 import com.codelens.analysis.engine.analyzers.DependencyAnalyzer;
 import com.codelens.analysis.engine.analyzers.DuplicationAnalyzer;
 import com.codelens.analysis.engine.model.*;
+import com.codelens.analysis.model.AiReview;
 import com.codelens.analysis.model.Analysis;
 import com.codelens.analysis.model.AnalysisStatus;
 import com.codelens.analysis.model.Finding;
@@ -134,6 +135,8 @@ public class AnalysisOrchestrator {
         analysis.setLanguages(outcome.languages().stream()
                 .map(l -> new LanguageStat(l.language(), l.files(), l.codeLines(), l.percentage()))
                 .toList());
+
+        analysis.setAiReview(outcome.review() == null ? null : AiReview.from(outcome.review(), outcome.staticScore()));
 
         for (RawFinding raw : outcome.findings()) {
             analysis.addFinding(Finding.from(raw));

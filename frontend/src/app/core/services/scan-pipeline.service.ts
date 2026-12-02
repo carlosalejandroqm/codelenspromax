@@ -42,6 +42,8 @@ export class ScanPipelineService {
   private readonly snapshotSignal = signal<SourceSnapshot | null>(null);
   private readonly analysisSignal = signal<Analysis | null>(null);
   private readonly reportSignal = signal<Report | null>(null);
+  private readonly aiModelSignal = signal<string | null>(null);
+  private readonly startedAtSignal = signal<number | null>(null);
 
   readonly steps = this.stepsSignal.asReadonly();
   readonly running = this.runningSignal.asReadonly();
@@ -49,6 +51,14 @@ export class ScanPipelineService {
   readonly snapshot = this.snapshotSignal.asReadonly();
   readonly analysis = this.analysisSignal.asReadonly();
   readonly report = this.reportSignal.asReadonly();
+  /** Modelo de IA activo en el motor (null = solo reglas); cambia los mensajes del paso de analisis. */
+  readonly aiModel = this.aiModelSignal.asReadonly();
+  /** Momento en que empezo el escaneo en curso, para mostrar el tiempo transcurrido. */
+  readonly startedAt = this.startedAtSignal.asReadonly();
+
+  setAiModel(model: string | null): void {
+    this.aiModelSignal.set(model);
+  }
 
   readonly finished = computed(() => this.reportSignal() !== null);
 
@@ -81,11 +91,13 @@ export class ScanPipelineService {
     this.snapshotSignal.set(null);
     this.analysisSignal.set(null);
     this.reportSignal.set(null);
+    this.startedAtSignal.set(null);
   }
 
   private async run(fetchSource: () => Promise<SourceSnapshot>): Promise<Report | null> {
     this.reset();
     this.runningSignal.set(true);
+    this.startedAtSignal.set(Date.now());
 
     try {
       this.setStep('source', 'running', 'Obteniendo el codigo...');
@@ -97,13 +109,24 @@ export class ScanPipelineService {
         `${snapshot.analyzableFiles} archivos analizables de ${snapshot.totalFiles}`,
       );
 
-      this.setStep('analysis', 'running', 'Aplicando reglas y calculando metricas...');
+      const aiModel = this.aiModelSignal();
+      this.setStep(
+        'analysis',
+        'running',
+        aiModel
+          ? `Aplicando reglas y revisando con IA (${aiModel})...`
+          : 'Aplicando reglas y calculando metricas...',
+      );
       const analysis = await firstValueFrom(this.analysisService.analyze(snapshot.id));
       this.analysisSignal.set(analysis);
       const findings =
         analysis.criticalCount + analysis.highCount + analysis.mediumCount +
         analysis.lowCount + analysis.infoCount;
-      this.setStep('analysis', 'done', `${findings} hallazgos · nota ${analysis.grade}`);
+      const ai = analysis.ai;
+      const aiDetail = ai && ai.filesReviewed > 0
+        ? ` · IA: +${ai.added} nuevos, ${ai.dismissed} descartados`
+        : '';
+      this.setStep('analysis', 'done', `${findings} hallazgos · nota ${analysis.grade}${aiDetail}`);
 
       this.setStep('report', 'running', 'Priorizando recomendaciones...');
       const report = await firstValueFrom(this.reportService.generate(analysis.id));

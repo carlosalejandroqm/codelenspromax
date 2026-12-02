@@ -49,7 +49,8 @@ public record AnalysisDto(
         int declaredDependencies,
         Map<String, Double> subScores,
         List<LanguageStatDto> languages,
-        String errorMessage
+        String errorMessage,
+        AiReviewDto ai
 ) {
 
     public static AnalysisDto from(Analysis a) {
@@ -64,6 +65,7 @@ public record AnalysisDto(
                 a.getDuplicationRatio(), a.getAvgComplexity(), a.getMaxComplexity(),
                 a.getTestFileRatio(), a.getTodoCount(), a.getDeclaredDependencies(),
                 a.getSubScores(), a.getLanguages().stream().map(LanguageStatDto::from).toList(),
-                a.getErrorMessage());
+                a.getErrorMessage(),
+                AiReviewDto.from(a.getAiReview()));
     }
 }

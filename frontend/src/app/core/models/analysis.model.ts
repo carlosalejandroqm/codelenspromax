@@ -10,6 +10,33 @@ export type FindingCategory =
 
 export type AnalysisStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
 
+/** Que hizo la revision con IA con un hallazgo; null = no lo toco. */
+export type AiVerdict = 'CONFIRMED' | 'DISMISSED' | 'ADDED';
+
+/** Como intervino la IA en un analisis (null si se hizo solo con reglas). */
+export interface AiReview {
+  model: string;
+  filesSelected: number;
+  filesReviewed: number;
+  filesFailed: number;
+  filesTimedOut: number;
+  /** Hallazgos de las reglas enviados a juzgar. */
+  judged: number;
+  confirmed: number;
+  dismissed: number;
+  unsure: number;
+  /** Errores nuevos que las reglas no veian. */
+  added: number;
+  inputTokens: number;
+  outputTokens: number;
+  durationMillis: number;
+  reviewedFiles: string[];
+  /** Aviso si parte de la revision fallo. */
+  note: string | null;
+  /** Notas que habria tenido el analisis solo con reglas. */
+  scoreBefore: { overallScore: number; securityScore: number; healthScore: number; grade: string } | null;
+}
+
 /** Reparto de un lenguaje en el proyecto analizado. */
 export interface LanguageStat {
   language: string;
@@ -56,6 +83,7 @@ export interface Analysis {
   subScores: Record<string, number>;
   languages: LanguageStat[];
   errorMessage: string | null;
+  ai: AiReview | null;
 }
 
 /** Hallazgo individual detectado por el motor. */
@@ -74,6 +102,10 @@ export interface Finding {
   evidence: string | null;
   language: string | null;
   remediation: string | null;
+  aiVerdict: AiVerdict | null;
+  aiNote: string | null;
+  /** Severidad antes de que la IA lo descartara. */
+  originalSeverity: Severity | null;
 }
 
 export interface AnalysisDetail {

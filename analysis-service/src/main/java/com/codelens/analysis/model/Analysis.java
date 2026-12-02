@@ -81,6 +81,10 @@ public class Analysis {
     @Column(length = 2000)
     private String errorMessage;
 
+    /** Revision con IA; null si el analisis se hizo solo con reglas. */
+    @Embedded
+    private AiReview aiReview;
+
     /** Desglose de los factores de salud, para que el reporte los explique. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "analysis_sub_score", joinColumns = @JoinColumn(name = "analysis_id"))
@@ -120,6 +124,8 @@ public class Analysis {
         this.completedAt = Instant.now();
     }
 
+    public AiReview getAiReview() { return aiReview; }
+    public void setAiReview(AiReview aiReview) { this.aiReview = aiReview; }
     public String getId() { return id; }
     public String getSourceId() { return sourceId; }
     public String getOwnerId() { return ownerId; }

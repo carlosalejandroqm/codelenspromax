@@ -8,6 +8,7 @@ interface SeverityRow {
   count: number;
   color: string;
   widthPercent: number;
+  share: number;
 }
 
 /**
@@ -26,14 +27,14 @@ interface SeverityRow {
   template: `
     <div class="bars">
       @for (row of rows(); track row.severity) {
-        <div class="bars__row" [title]="row.count + ' hallazgos de severidad ' + row.label.toLowerCase()">
+        <div class="bars__row" [title]="row.count + ' hallazgos ' + row.label.toLowerCase() + ' (' + row.share + '% del total)'">
           <span class="bars__label">{{ row.label }}</span>
           <div class="bars__track">
             @if (row.count > 0) {
               <div class="bars__bar" [style.width.%]="row.widthPercent" [style.background]="row.color"></div>
             }
           </div>
-          <span class="bars__value">{{ row.count }}</span>
+          <span class="bars__value">{{ row.count }}<span class="bars__pct">{{ row.share }}%</span></span>
         </div>
       }
       @if (total() === 0) {
@@ -62,6 +63,7 @@ export class SeverityBarsComponent {
         count,
         color: meta.rampToken,
         widthPercent: (count / peak) * 100,
+        share: this.total() > 0 ? Math.round((count / this.total()) * 100) : 0,
       };
     });
   });

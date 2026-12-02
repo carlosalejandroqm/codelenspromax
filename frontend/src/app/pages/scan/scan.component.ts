@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { folderNameOf } from '../../core/folder-archive';
@@ -6,6 +6,7 @@ import { EngineInfo } from '../../core/models/analysis.model';
 import { Report } from '../../core/models/report.model';
 import { AnalysisService } from '../../core/services/analysis.service';
 import { ScanPipelineService, StepState } from '../../core/services/scan-pipeline.service';
+import { LoaderComponent } from '../../shared/loader.component';
 
 type SourceTab = 'zip' | 'folder' | 'git';
 
@@ -16,7 +17,7 @@ type SourceTab = 'zip' | 'folder' | 'git';
 @Component({
   selector: 'cl-scan',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, LoaderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="head">
@@ -139,6 +140,12 @@ type SourceTab = 'zip' | 'folder' | 'git';
             }
           </ol>
 
+          @if (pipeline.running()) {
+            <div class="running">
+              <cl-loader [compact]="true" [message]="'Analizando · ' + elapsedLabel()" [hint]="runningHint()" />
+            </div>
+          }
+
           @if (pipeline.error()) {
             <div class="alert alert--error" role="alert">{{ pipeline.error() }}</div>
           }
@@ -179,6 +186,27 @@ export class ScanComponent implements OnInit {
   readonly folderName = computed(() => folderNameOf(this.folderFiles()));
   readonly engine = signal<EngineInfo | null>(null);
 
+  /** Segundos desde que empezo el escaneo; se actualiza cada segundo mientras corre. */
+  private readonly now = signal(Date.now());
+  readonly elapsedLabel = computed(() => {
+    const started = this.pipeline.startedAt();
+    const seconds = started ? Math.max(0, Math.floor((this.now() - started) / 1000)) : 0;
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  });
+  readonly runningHint = computed(() =>
+    this.pipeline.aiModel()
+      ? 'La revision con IA lee los archivos mas relevantes uno por uno; puede tardar hasta 2-3 minutos.'
+      : 'Los proyectos grandes pueden tardar unos segundos mas.',
+  );
+
+  private readonly ticker = effect((onCleanup) => {
+    if (!this.pipeline.running()) {
+      return;
+    }
+    const id = setInterval(() => this.now.set(Date.now()), 1000);
+    onCleanup(() => clearInterval(id));
+  });
+
   repositoryUrl = '';
   branch = '';
   accessToken = '';
@@ -189,7 +217,10 @@ export class ScanComponent implements OnInit {
       this.pipeline.reset();
     }
     this.analysisService.engineInfo().subscribe({
-      next: (info) => this.engine.set(info),
+      next: (info) => {
+        this.engine.set(info);
+        this.pipeline.setAiModel(info.aiModel);
+      },
       error: () => this.engine.set(null),
     });
   }

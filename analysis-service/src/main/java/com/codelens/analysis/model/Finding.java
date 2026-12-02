@@ -1,5 +1,6 @@
 package com.codelens.analysis.model;
 
+import com.codelens.analysis.engine.model.AiVerdict;
 import com.codelens.analysis.engine.model.FindingCategory;
 import com.codelens.analysis.engine.model.RawFinding;
 import com.codelens.analysis.engine.model.Severity;
@@ -60,6 +61,20 @@ public class Finding {
     @Column(length = 1200)
     private String remediation;
 
+    /** Que hizo la IA con el hallazgo; null si no lo toco. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private AiVerdict aiVerdict;
+
+    /** Justificacion de la IA para el veredicto. */
+    @Column(length = 1000)
+    private String aiNote;
+
+    /** Severidad que tenia antes de que la IA lo descartara. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private Severity originalSeverity;
+
     protected Finding() {
     }
 
@@ -78,6 +93,9 @@ public class Finding {
         finding.evidence = truncate(raw.evidence(), 512);
         finding.language = truncate(raw.language(), 64);
         finding.remediation = truncate(raw.remediation(), 1200);
+        finding.aiVerdict = raw.aiVerdict();
+        finding.aiNote = truncate(raw.aiNote(), 1000);
+        finding.originalSeverity = raw.originalSeverity();
         return finding;
     }
 
@@ -106,4 +124,7 @@ public class Finding {
     public String getEvidence() { return evidence; }
     public String getLanguage() { return language; }
     public String getRemediation() { return remediation; }
+    public AiVerdict getAiVerdict() { return aiVerdict; }
+    public String getAiNote() { return aiNote; }
+    public Severity getOriginalSeverity() { return originalSeverity; }
 }

@@ -14,6 +14,8 @@ import java.util.Map;
  * @param suppressed     hallazgos omitidos por regla al alcanzar el tope
  * @param filesAnalyzed  archivos que entraron al analisis
  * @param durationMillis tiempo de calculo del motor
+ * @param staticScore    notas antes de la revision con IA; null si no hubo revision
+ * @param review         resumen de la revision con IA; null si no hubo revision
  */
 public record EngineOutcome(
         List<RawFinding> findings,
@@ -23,6 +25,8 @@ public record EngineOutcome(
         Map<String, Double> gauges,
         Map<String, Integer> suppressed,
         int filesAnalyzed,
-        long durationMillis
+        long durationMillis,
+        QualityScore staticScore,
+        ReviewSummary review
 ) {
 }

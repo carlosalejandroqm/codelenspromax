@@ -1,0 +1,278 @@
+:host {
+  display: block;
+}
+
+.ai {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.ai__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+
+  .card__title {
+    margin-bottom: 0.2rem;
+  }
+}
+
+.ai__sub {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.ai__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 14%, var(--surface-1));
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+
+  svg {
+    color: var(--accent);
+  }
+}
+
+.ai__badge--warn svg {
+  color: var(--status-warning);
+}
+
+.ai__badge--off {
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.ai__lead {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+
+.ai__hint,
+.ai__note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.ai__note {
+  margin-top: 0.6rem;
+}
+
+.ai-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+
+  strong {
+    color: var(--text-primary);
+  }
+}
+
+/* --- flujo reglas -> IA -> resultado --- */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow__step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: -1.25rem;
+    width: 0.9rem;
+    height: 0.9rem;
+    margin-top: -0.45rem;
+    background: var(--text-muted);
+    clip-path: polygon(0 15%, 60% 15%, 60% 0, 100% 50%, 60% 100%, 60% 85%, 0 85%);
+  }
+}
+
+.flow__step--ai {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface-1));
+}
+
+.flow__eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.flow__value {
+  font-size: 1.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.flow__of {
+  font-size: 1rem;
+  color: var(--text-muted);
+}
+
+.flow__caption {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+/* --- KPIs --- */
+.ai__tiles {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.75rem;
+}
+
+/* --- graficos y listas --- */
+.ai__charts,
+.ai__lists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 1rem;
+}
+
+.ai__panel {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.ai__panel-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ai__list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+
+  .ai__panel-title {
+    margin-bottom: 0.6rem;
+  }
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+.item__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.item__title {
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.item__loc {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.item__reason {
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+/* Severidad que tenia antes de descartarse: tachada, en tinta de texto. */
+.item__was {
+  flex: none;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.ai__files {
+  font-size: 0.85rem;
+
+  summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+  }
+
+  ol {
+    margin: 0.5rem 0 0;
+    padding-left: 1.4rem;
+    columns: 2;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+  }
+}
+
+.ai__warn {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 900px) {
+  .flow,
+  .ai__charts,
+  .ai__lists {
+    grid-template-columns: 1fr;
+  }
+
+  .flow__step:not(:last-child)::after {
+    display: none;
+  }
+
+  .ai__tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ai__files ol {
+    columns: 1;
+  }
+}

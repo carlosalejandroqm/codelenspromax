@@ -11,7 +11,7 @@ public interface CodeReviewClient {
      *
      * @throws AiReviewException si la respuesta no se puede usar (rechazo, truncada...)
      */
-    FileReview review(String userMessage);
+    ReviewResult review(String userMessage);
 
     /** Modelo configurado, para los logs y la descripcion del motor. */
     String model();

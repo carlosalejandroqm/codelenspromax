@@ -7,8 +7,49 @@
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <!--
+    Splash de arranque: vive dentro de <app-root>, asi que Angular lo reemplaza
+    solo al renderizar la app. Estilos en linea porque se pintan antes de que
+    cargue cualquier CSS de la aplicacion.
+  -->
+  <style>
+    .cl-splash {
+      --splash-bg: #f9f9f7; --splash-ink: #52514e; --splash-accent: #2a78d6; --splash-code: #e1e0d9;
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; background: var(--splash-bg); color: var(--splash-ink);
+      font: 600 15px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .cl-splash { --splash-bg: #0d0d0d; --splash-ink: #c3c2b7; --splash-accent: #3987e5; --splash-code: #2c2c2a; }
+    }
+    .cl-splash svg { width: 72px; height: 72px; color: var(--splash-accent); animation: cl-bob 3.2s ease-in-out infinite; transform-origin: 42% 42%; }
+    .cl-splash .ring, .cl-splash .handle { fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
+    .cl-splash .code { fill: var(--splash-code); }
+    .cl-splash .scan { fill: currentColor; animation: cl-scan 1.6s ease-in-out infinite; }
+    .cl-splash__name { font-size: 20px; letter-spacing: -0.01em; color: var(--splash-accent); }
+    .cl-splash__hint { font-weight: 400; font-size: 13px; }
+    @keyframes cl-scan { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(32px); } }
+    @keyframes cl-bob { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+    @media (prefers-reduced-motion: reduce) { .cl-splash svg, .cl-splash .scan { animation: none; } }
+  </style>
 </head>
 <body>
-  <app-root></app-root>
+  <app-root>
+    <div class="cl-splash" role="status" aria-live="polite">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs><clipPath id="cl-splash-clip"><circle cx="27" cy="27" r="16" /></clipPath></defs>
+        <g clip-path="url(#cl-splash-clip)">
+          <rect class="code" x="15" y="18" width="18" height="3" rx="1.5" />
+          <rect class="code" x="15" y="25" width="24" height="3" rx="1.5" />
+          <rect class="code" x="19" y="32" width="14" height="3" rx="1.5" />
+          <rect class="scan" x="8" y="10" width="38" height="3" rx="1.5" />
+        </g>
+        <circle class="ring" cx="27" cy="27" r="18" />
+        <path class="handle" d="M40.5 40.5 54 54" />
+      </svg>
+      <span class="cl-splash__name">CodeLens</span>
+      <span class="cl-splash__hint">Preparando el analizador...</span>
+    </div>
+  </app-root>
 </body>
 </html>

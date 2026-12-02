@@ -41,7 +41,7 @@ public class ClaudeCodeReviewClient implements CodeReviewClient {
     }
 
     @Override
-    public FileReview review(String userMessage) {
+    public ReviewResult review(String userMessage) {
         StructuredMessageCreateParams.Builder<FileReview> builder = MessageCreateParams.builder()
                 .model(properties.getModel())
                 .maxTokens(properties.getMaxTokens())
@@ -76,11 +76,13 @@ public class ClaudeCodeReviewClient implements CodeReviewClient {
         log.debug("Revision IA: modelo={} tokens entrada={} salida={}",
                 response.model().asString(), response.usage().inputTokens(), response.usage().outputTokens());
 
-        return response.content().stream()
+        FileReview review = response.content().stream()
                 .flatMap(block -> block.text().stream())
                 .map(text -> text.text())
                 .findFirst()
                 .orElseThrow(() -> new AiReviewException("La respuesta no trae contenido"));
+        return new ReviewResult(review, response.model().asString(),
+                response.usage().inputTokens(), response.usage().outputTokens());
     }
 
     @Override

@@ -2,10 +2,12 @@ package com.codelens.analysis.ai;
 
 import com.codelens.analysis.config.AiReviewProperties;
 import com.codelens.analysis.engine.AnalysisCollector;
+import com.codelens.analysis.engine.model.AiVerdict;
 import com.codelens.analysis.engine.model.AnalysisUnit;
 import com.codelens.analysis.engine.model.FindingCategory;
 import com.codelens.analysis.engine.model.ProjectContext;
 import com.codelens.analysis.engine.model.RawFinding;
+import com.codelens.analysis.engine.model.ReviewSummary;
 import com.codelens.analysis.engine.model.Severity;
 import com.codelens.analysis.engine.spi.FindingReviewer;
 import org.slf4j.Logger;
@@ -68,7 +70,7 @@ public class ClaudeCodeReviewer implements FindingReviewer {
     }
 
     @Override
-    public void review(ProjectContext context, AnalysisCollector collector) {
+    public ReviewSummary review(ProjectContext context, AnalysisCollector collector) {
         long startedAt = System.currentTimeMillis();
         Map<String, List<RawFinding>> byFile = collector.findings().stream()
                 .filter(f -> f.filePath() != null)
@@ -79,12 +81,22 @@ public class ClaudeCodeReviewer implements FindingReviewer {
                 .toList();
         if (jobs.isEmpty()) {
             log.info("Revision IA: ningun archivo apto en '{}'", context.projectName());
-            return;
+            return new ReviewSummary(id(), client.model(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    System.currentTimeMillis() - startedAt, List.of(),
+                    "Ningun archivo era apto para la revision (solo datos, documentacion o archivos demasiado grandes).");
         }
 
         Stats stats = new Stats();
         for (Outcome outcome : runAll(jobs, stats)) {
-            merge(outcome.job(), outcome.review(), collector, stats);
+            ReviewResult result = outcome.result();
+            stats.inputTokens += result.inputTokens();
+            stats.outputTokens += result.outputTokens();
+            if (result.model() != null && !result.model().isBlank()) {
+                stats.models.add(result.model());
+            }
+            stats.reviewedFiles.add(outcome.job().unit().path());
+            stats.judged += outcome.job().staticFindings().size();
+            merge(outcome.job(), result.review(), collector, stats);
         }
 
         collector.putGauge(GAUGE_FILES_REVIEWED, stats.reviewed);
@@ -97,6 +109,25 @@ public class ClaudeCodeReviewer implements FindingReviewer {
                 context.projectName(), client.model(), stats.reviewed, jobs.size(), stats.failed,
                 stats.timedOut, stats.added, stats.confirmed, stats.dismissed,
                 System.currentTimeMillis() - startedAt);
+
+        String model = stats.models.isEmpty() ? client.model() : String.join(", ", stats.models);
+        return new ReviewSummary(id(), model, jobs.size(), stats.reviewed, stats.failed, stats.timedOut,
+                stats.judged, stats.confirmed, stats.dismissed, stats.unsure, stats.added,
+                stats.inputTokens, stats.outputTokens, System.currentTimeMillis() - startedAt,
+                List.copyOf(stats.reviewedFiles), note(stats));
+    }
+
+    /** Aviso legible para el reporte cuando parte de la revision no se pudo hacer. */
+    private String note(Stats stats) {
+        List<String> parts = new ArrayList<>();
+        if (stats.failed > 0) {
+            parts.add(stats.failed + " archivo(s) no se pudieron revisar: " + String.join("; ", stats.failureReasons));
+        }
+        if (stats.timedOut > 0) {
+            parts.add(stats.timedOut + " archivo(s) no terminaron dentro del limite de "
+                    + properties.getTimeBudgetSeconds() + " s");
+        }
+        return parts.isEmpty() ? null : String.join(". ", parts) + ".";
     }
 
     // ------------------------------------------------------------------ seleccion
@@ -207,7 +238,11 @@ public class ClaudeCodeReviewer implements FindingReviewer {
                     stats.reviewed++;
                 } catch (ExecutionException e) {
                     stats.failed++;
-                    log.warn("Revision IA fallo en {}: {}", jobs.get(i).unit().path(), describe(e.getCause()));
+                    String reason = describe(e.getCause());
+                    if (stats.failureReasons.size() < 3) {
+                        stats.failureReasons.add(reason);
+                    }
+                    log.warn("Revision IA fallo en {}: {}", jobs.get(i).unit().path(), reason);
                 }
             }
         } catch (InterruptedException e) {
@@ -257,7 +292,7 @@ public class ClaudeCodeReviewer implements FindingReviewer {
                         stats.dismissed++;
                     }
                 }
-                case UNSURE -> { }
+                case UNSURE -> stats.unsure++;
             }
         }
 
@@ -291,6 +326,7 @@ public class ClaudeCodeReviewer implements FindingReviewer {
         String cwe = issue.cwe() != null && CWE.matcher(issue.cwe().trim()).matches() ? issue.cwe().trim() : null;
 
         return RawFinding.builder(issue.kind().ruleId())
+                .aiVerdict(AiVerdict.ADDED)
                 .title(issue.title().trim())
                 .description(Objects.requireNonNullElse(issue.explanation(), "").trim())
                 .category(issue.kind().category())
@@ -317,19 +353,23 @@ public class ClaudeCodeReviewer implements FindingReviewer {
     private static RawFinding confirmed(RawFinding original, String reason) {
         return original.toBuilder()
                 .confidence(Math.max(original.confidence(), CONFIRMED_CONFIDENCE))
-                .description(original.description() + " Revision IA: confirmado"
-                        + (reason == null || reason.isBlank() ? "." : ". " + reason.trim()))
+                .aiVerdict(AiVerdict.CONFIRMED)
+                .aiNote(blankToNull(reason))
                 .build();
     }
 
+    /**
+     * Baja a INFO con confianza minima: deja de restar nota y de entrar al plan de
+     * accion, pero sigue visible con el motivo y su severidad original.
+     */
     private static RawFinding dismissed(RawFinding original, String reason) {
         return original.toBuilder()
                 .title("(Descartado por IA) " + original.title())
                 .severity(Severity.INFO)
                 .confidence(Math.min(original.confidence(), DISMISSED_CONFIDENCE))
-                .description("Revision IA: probable falso positivo"
-                        + (reason == null || reason.isBlank() ? "" : ". " + reason.trim())
-                        + " (severidad original: " + original.severity() + "). " + original.description())
+                .aiVerdict(AiVerdict.DISMISSED)
+                .aiNote(blankToNull(reason))
+                .originalSeverity(original.severity())
                 .build();
     }
 
@@ -348,7 +388,7 @@ public class ClaudeCodeReviewer implements FindingReviewer {
                Set<Integer> redactedLines, String message) {
     }
 
-    record Outcome(Job job, FileReview review) {
+    record Outcome(Job job, ReviewResult result) {
     }
 
     static final class Stats {
@@ -358,5 +398,12 @@ public class ClaudeCodeReviewer implements FindingReviewer {
         int added;
         int confirmed;
         int dismissed;
+        int unsure;
+        int judged;
+        long inputTokens;
+        long outputTokens;
+        final Set<String> models = new LinkedHashSet<>();
+        final List<String> reviewedFiles = new ArrayList<>();
+        final List<String> failureReasons = new ArrayList<>();
     }
 }

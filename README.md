@@ -119,6 +119,11 @@ de las reglas en la que Claude revisa los archivos más relevantes y:
 Los de seguridad cuentan para la nota de seguridad; los bugs de lógica alimentan un sub-puntaje nuevo
 de salud, **Fiabilidad**, que solo aparece cuando la IA revisó el proyecto.
 
+En el reporte, la sección **Cómo intervino la IA** lo explica con los datos de cada análisis: qué
+archivos revisó, cuántos hallazgos confirmó o descartó (y por qué), qué errores nuevos encontró, cuántos
+tokens y segundos usó y cómo cambió la nota frente al resultado "solo reglas". Desde ahí se puede filtrar
+la tabla de hallazgos por origen (reglas, nuevos de IA, confirmados, descartados).
+
 Cómo está hecho (`analysis-service/src/main/java/com/codelens/analysis/ai/`):
 
 - SDK oficial `com.anthropic:anthropic-java` con **salida estructurada**: Claude responde siempre un
@@ -138,6 +143,7 @@ Cómo está hecho (`analysis-service/src/main/java/com/codelens/analysis/ai/`):
 | `CODELENS_AI_MAX_FILES` | `15` | Archivos revisados por análisis (los de hallazgos más graves primero). |
 | `CODELENS_AI_TIME_BUDGET` | `150` | Segundos máximos de la etapa de IA. |
 | `CODELENS_AI_ENABLED` | `true` | Interruptor general. |
+| `ANTHROPIC_BASE_URL` | vacía (API oficial) | URL alternativa: un proxy corporativo o un simulador local para pruebas. |
 
 > El código de los proyectos analizados se envía a la API de Anthropic. No actives la revisión con
 > IA sobre código que no tengas permiso de compartir con un tercero.

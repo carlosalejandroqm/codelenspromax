@@ -6,12 +6,13 @@ import { ReportSummary, Verdict } from '../../core/models/report.model';
 import { ReportService } from '../../core/services/report.service';
 import { scoreStatusToken } from '../../shared/severity';
 import { VERDICT_META } from '../../shared/verdict';
+import { LoaderComponent } from '../../shared/loader.component';
 
 /** Reportes del usuario autenticado (el gateway filtra por X-User-Id). */
 @Component({
   selector: 'cl-history',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, RouterLink],
+  imports: [DatePipe, DecimalPipe, RouterLink, LoaderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="head">
@@ -24,7 +25,7 @@ import { VERDICT_META } from '../../shared/verdict';
 
     <section class="card">
       @if (loading()) {
-        <p class="empty">Cargando...</p>
+        <cl-loader message="Cargando tu historial..." />
       } @else if (error()) {
         <div class="alert alert--error" role="alert">{{ error() }}</div>
       } @else if (reports().length === 0) {

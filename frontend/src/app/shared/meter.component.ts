@@ -30,6 +30,9 @@ import { scoreStatusLabel, scoreStatusToken } from './severity';
         [style.--meter-fill]="fillToken()"
       >
         <div class="meter__fill" [style.width.%]="percentage()"></div>
+        @for (mark of marks(); track mark) {
+          <span class="meter__mark" [style.left.%]="(mark / (max() || 1)) * 100" [title]="'Umbral ' + mark"></span>
+        }
       </div>
       @if (showStatus()) {
         <span class="meter__status">{{ statusLabel() }}</span>
@@ -45,6 +48,8 @@ export class MeterComponent {
   readonly unit = input('');
   readonly precision = input(1);
   readonly showStatus = input(false);
+  /** Umbrales a marcar sobre el track (p. ej. 60 y 80, los cortes de estado). */
+  readonly marks = input<number[]>([]);
 
   /** Token fijo opcional: si no se pasa, el color sale de la banda del puntaje. */
   readonly fill = input<string | null>(null);

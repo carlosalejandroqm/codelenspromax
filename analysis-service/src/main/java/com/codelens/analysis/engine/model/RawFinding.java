@@ -16,6 +16,9 @@ package com.codelens.analysis.engine.model;
  * @param evidence    fragmento de codigo que justifica el hallazgo
  * @param language    lenguaje del archivo
  * @param remediation como corregirlo
+ * @param aiVerdict   que hizo la revision con IA con el; null si no lo toco
+ * @param aiNote      justificacion de la IA (veredictos); null si no aplica
+ * @param originalSeverity severidad antes de que la IA lo descartara; null si no aplica
  */
 public record RawFinding(
         String ruleId,
@@ -30,7 +33,10 @@ public record RawFinding(
         int lineNumber,
         String evidence,
         String language,
-        String remediation
+        String remediation,
+        AiVerdict aiVerdict,
+        String aiNote,
+        Severity originalSeverity
 ) {
 
     public static Builder builder(String ruleId) {
@@ -42,7 +48,8 @@ public record RawFinding(
         return new Builder(ruleId)
                 .title(title).description(description).category(category).severity(severity)
                 .confidence(confidence).cwe(cwe).owasp(owasp).filePath(filePath).lineNumber(lineNumber)
-                .evidence(evidence).language(language).remediation(remediation);
+                .evidence(evidence).language(language).remediation(remediation)
+                .aiVerdict(aiVerdict).aiNote(aiNote).originalSeverity(originalSeverity);
     }
 
     /** Constructor fluido: los hallazgos tienen muchos campos opcionales. */
@@ -60,6 +67,9 @@ public record RawFinding(
         private String evidence = "";
         private String language;
         private String remediation;
+        private AiVerdict aiVerdict;
+        private String aiNote;
+        private Severity originalSeverity;
 
         private Builder(String ruleId) {
             this.ruleId = ruleId;
@@ -77,10 +87,14 @@ public record RawFinding(
         public Builder evidence(String v) { this.evidence = v; return this; }
         public Builder language(String v) { this.language = v; return this; }
         public Builder remediation(String v) { this.remediation = v; return this; }
+        public Builder aiVerdict(AiVerdict v) { this.aiVerdict = v; return this; }
+        public Builder aiNote(String v) { this.aiNote = v; return this; }
+        public Builder originalSeverity(Severity v) { this.originalSeverity = v; return this; }
 
         public RawFinding build() {
             return new RawFinding(ruleId, title, description, category, severity, confidence,
-                    cwe, owasp, filePath, lineNumber, evidence, language, remediation);
+                    cwe, owasp, filePath, lineNumber, evidence, language, remediation,
+                    aiVerdict, aiNote, originalSeverity);
         }
     }
 }

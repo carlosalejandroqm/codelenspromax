@@ -38,6 +38,7 @@ codelens:
     ai:
       enabled: ${CODELENS_AI_ENABLED:true}
       api-key: ${ANTHROPIC_API_KEY:}
+      base-url: ${ANTHROPIC_BASE_URL:}
       model: ${CODELENS_AI_MODEL:claude-opus-5-5}
       effort: ${CODELENS_AI_EFFORT:high}
       max-files: ${CODELENS_AI_MAX_FILES:15}

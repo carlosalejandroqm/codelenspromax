@@ -1,20 +1,40 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { describeHttpError } from '../../core/http-error';
-import { AnalysisDetail, Finding, Severity } from '../../core/models/analysis.model';
+import { AiVerdict, AnalysisDetail, Finding, FindingCategory, Severity } from '../../core/models/analysis.model';
 import { Report } from '../../core/models/report.model';
 import { AnalysisService } from '../../core/services/analysis.service';
 import { ReportService } from '../../core/services/report.service';
+import { displayTitle } from '../../shared/ai';
+import { SegmentedBarComponent, VizPart } from '../../shared/charts/segmented-bar.component';
+import { StackedBarsComponent, VizRow, VizSeries } from '../../shared/charts/stacked-bars.component';
 import { LanguageCompositionComponent } from '../../shared/language-composition.component';
+import { LoaderComponent } from '../../shared/loader.component';
 import { MeterComponent } from '../../shared/meter.component';
 import { SeverityBadgeComponent } from '../../shared/severity-badge.component';
 import { SeverityBarsComponent } from '../../shared/severity-bars.component';
 import { CATEGORY_LABEL, SEVERITY_META, SEVERITY_ORDER, scoreStatusToken } from '../../shared/severity';
 import { StatTileComponent } from '../../shared/stat-tile.component';
 import { VERDICT_META } from '../../shared/verdict';
+import { AiInsightComponent } from './ai-insight.component';
+
+/** Orden fijo de las categorias en los graficos (no depende de cuantas aparezcan). */
+const CATEGORY_ORDER: FindingCategory[] = [
+  'SECURITY', 'SECRET', 'DEPENDENCY', 'CONFIGURATION', 'MAINTAINABILITY', 'TECHNICAL_DEBT',
+];
+
+/** Filtro de la tabla por lo que hizo la IA con cada hallazgo. */
+type OriginFilter = '' | 'RULES' | AiVerdict;
+
+const ORIGIN_LABEL: Record<Exclude<OriginFilter, ''>, string> = {
+  RULES: 'Solo reglas (sin tocar por la IA)',
+  ADDED: 'Nuevos, encontrados por la IA',
+  CONFIRMED: 'Confirmados por la IA',
+  DISMISSED: 'Descartados por la IA',
+};
 
 /** Etiquetas legibles de los sub-puntajes de salud que calcula el motor. */
 const SUB_SCORE_LABEL: Record<string, string> = {
@@ -40,8 +60,12 @@ const SUB_SCORE_LABEL: Record<string, string> = {
     DecimalPipe,
     FormsModule,
     RouterLink,
+    AiInsightComponent,
     LanguageCompositionComponent,
+    LoaderComponent,
     MeterComponent,
+    SegmentedBarComponent,
+    StackedBarsComponent,
     SeverityBadgeComponent,
     SeverityBarsComponent,
     StatTileComponent,
@@ -49,7 +73,7 @@ const SUB_SCORE_LABEL: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (loading()) {
-      <div class="card empty">Cargando reporte...</div>
+      <div class="card"><cl-loader message="Cargando reporte..." hint="Reuniendo el veredicto, los puntajes y los hallazgos del analisis." /></div>
     } @else if (error()) {
       <div class="alert alert--error" role="alert">{{ error() }}</div>
       <p><a routerLink="/history">Volver al historial</a></p>
@@ -80,6 +104,10 @@ const SUB_SCORE_LABEL: Record<string, string> = {
           <cl-meter label="Puntaje global" [value]="r.overallScore" unit="/100" [showStatus]="true" />
           <cl-meter label="Seguridad" [value]="r.securityScore" unit="/100" [showStatus]="true" />
           <cl-meter label="Salud del codigo" [value]="r.healthScore" unit="/100" [showStatus]="true" />
+          <div class="composition">
+            <p class="composition__title">Como se forma el puntaje global: 60% seguridad + 40% salud</p>
+            <cl-segmented-bar [parts]="scoreComposition()" [decimals]="1" caption="Composicion del puntaje global sobre 100" valueHeader="Puntos" />
+          </div>
         </div>
         @if (analysis(); as a) {
           <div class="card tiles">
@@ -119,22 +147,42 @@ const SUB_SCORE_LABEL: Record<string, string> = {
       </section>
 
       @if (analysis(); as a) {
-        <section class="grid grid--three">
+        <cl-ai-insight [analysis]="a" [findings]="findings()" (showFindings)="showOrigin($event)" />
+      }
+
+      @if (analysis(); as a) {
+        <section class="grid grid--wide">
+          <div class="card">
+            <h2 class="card__title">Hallazgos por categoria y severidad</h2>
+            <p class="card__lead">Cada barra es una categoria; los tramos muestran cuantos hallazgos hay de cada severidad (mas oscuro = mas grave).</p>
+            <cl-stacked-bars [series]="severitySeries" [rows]="categoryRows()" caption="Hallazgos por categoria y severidad" rowHeader="Categoria" labelWidth="8.5rem" emptyText="Sin hallazgos." />
+          </div>
           <div class="card">
             <h2 class="card__title">Hallazgos por severidad</h2>
+            <p class="card__lead">Cantidad y porcentaje del total.</p>
             <cl-severity-bars [counts]="severityCounts()" />
+          </div>
+        </section>
+
+        <section class="grid grid--wide">
+          <div class="card">
+            <h2 class="card__title">Archivos con mas riesgo</h2>
+            <p class="card__lead">Los {{ hotspotRows().length }} archivos con hallazgos mas graves: por aqui conviene empezar.</p>
+            <cl-stacked-bars [series]="severitySeries" [rows]="hotspotRows()" caption="Archivos con mas hallazgos, por severidad" rowHeader="Archivo" labelWidth="11rem" emptyText="Ningun archivo tiene hallazgos." />
           </div>
           <div class="card">
             <h2 class="card__title">Lenguajes</h2>
             <cl-language-composition [languages]="a.languages" />
           </div>
-          <div class="card">
-            <h2 class="card__title">Salud del codigo</h2>
-            <div class="subscores">
-              @for (score of subScores(); track score.key) {
-                <cl-meter [label]="score.label" [value]="score.value" unit="/100" [precision]="0" />
-              }
-            </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card__title">Salud del codigo</h2>
+          <p class="card__lead">Sub-puntajes de 0 a 100, del peor al mejor. Las marcas en cada barra son los cortes de estado: 60 (aceptable) y 80 (bueno).</p>
+          <div class="subscores subscores--grid">
+            @for (score of subScores(); track score.key) {
+              <cl-meter [label]="score.label" [value]="score.value" unit="/100" [precision]="0" [marks]="[60, 80]" [showStatus]="true" />
+            }
           </div>
         </section>
       }
@@ -180,7 +228,7 @@ const SUB_SCORE_LABEL: Record<string, string> = {
         }
       </section>
 
-      <section class="card">
+      <section class="card" #findingsSection>
         <div class="findings__head">
           <h2 class="card__title">Hallazgos · {{ filteredFindings().length }} de {{ findings().length }}</h2>
           <div class="filters">
@@ -194,6 +242,13 @@ const SUB_SCORE_LABEL: Record<string, string> = {
               <option value="">Todas las categorias</option>
               @for (cat of categories(); track cat) { <option [value]="cat">{{ categoryLabel(cat) }}</option> }
             </select>
+            @if (hasAiVerdicts()) {
+              <label class="visually-hidden" for="f-origin">Origen</label>
+              <select id="f-origin" class="input" [ngModel]="originFilter()" (ngModelChange)="originFilter.set($event)">
+                <option value="">Todos los origenes</option>
+                @for (origin of origins; track origin.value) { <option [value]="origin.value">{{ origin.label }}</option> }
+              </select>
+            }
             <label class="visually-hidden" for="f-text">Buscar</label>
             <input id="f-text" class="input" type="search" placeholder="Buscar archivo o regla" [ngModel]="textFilter()" (ngModelChange)="textFilter.set($event)" />
           </div>
@@ -217,9 +272,21 @@ const SUB_SCORE_LABEL: Record<string, string> = {
                     <td class="finding">
                       <details>
                         <summary>
-                          @if (isAiFinding(f)) { <span class="ai-tag" title="Detectado por la revision con IA">IA</span> }
-                          {{ f.title }}
+                          @switch (f.aiVerdict) {
+                            @case ('ADDED') { <span class="ai-tag" title="Error nuevo encontrado por la revision con IA">IA</span> }
+                            @case ('CONFIRMED') { <span class="ai-tag ai-tag--outline" title="La IA confirmo que es un problema real">Confirmado por IA</span> }
+                            @case ('DISMISSED') { <span class="ai-tag ai-tag--muted" title="La IA lo considero un falso positivo">Descartado por IA</span> }
+                          }
+                          {{ displayTitle(f) }}
                         </summary>
+                        @if (f.aiVerdict === 'CONFIRMED' || f.aiVerdict === 'DISMISSED') {
+                          <p class="ai-verdict">
+                            <strong>Revision IA:</strong>
+                            {{ f.aiVerdict === 'CONFIRMED' ? 'confirmado.' : 'probable falso positivo.' }}
+                            @if (f.aiNote) { {{ f.aiNote }} }
+                            @if (f.originalSeverity) { <span class="muted">(severidad original: {{ severityLabel(f.originalSeverity).toLowerCase() }})</span> }
+                          </p>
+                        }
                         <p>{{ f.description }}</p>
                         @if (f.evidence) { <pre class="evidence">{{ f.evidence }}</pre> }
                         @if (f.remediation) { <p><strong>Como corregirlo:</strong> {{ f.remediation }}</p> }
@@ -263,6 +330,21 @@ export class ReportComponent {
   readonly severityFilter = signal<Severity | ''>('');
   readonly categoryFilter = signal('');
   readonly textFilter = signal('');
+  readonly originFilter = signal<OriginFilter>('');
+
+  private readonly findingsSection = viewChild<ElementRef<HTMLElement>>('findingsSection');
+
+  readonly origins = (Object.keys(ORIGIN_LABEL) as Exclude<OriginFilter, ''>[]).map((value) => ({
+    value,
+    label: ORIGIN_LABEL[value],
+  }));
+
+  /** Series de severidad para las barras apiladas: ramp ordinal, mas oscuro = mas grave. */
+  readonly severitySeries: VizSeries[] = SEVERITY_ORDER.map((severity) => ({
+    key: severity,
+    label: SEVERITY_META[severity].label,
+    color: SEVERITY_META[severity].rampToken,
+  }));
 
   readonly severities = SEVERITY_ORDER;
 
@@ -293,11 +375,71 @@ export class ReportComponent {
 
   readonly categories = computed(() => [...new Set(this.findings().map((f) => f.category))]);
 
+  readonly hasAiVerdicts = computed(() => this.findings().some((f) => f.aiVerdict !== null));
+
+  /** Puntos que aporta cada parte al global (60% seguridad + 40% salud) y lo que se pierde. */
+  readonly scoreComposition = computed<VizPart[]>(() => {
+    const r = this.report();
+    if (!r) {
+      return [];
+    }
+    const security = r.securityScore * 0.6;
+    const health = r.healthScore * 0.4;
+    return [
+      { key: 'security', label: 'Aporte de seguridad (60%)', value: security, color: 'var(--cat-1)' },
+      { key: 'health', label: 'Aporte de salud (40%)', value: health, color: 'var(--cat-2)' },
+      { key: 'lost', label: 'Puntos perdidos', value: Math.max(0, 100 - security - health), color: 'var(--cat-other)' },
+    ];
+  });
+
+  readonly categoryRows = computed<VizRow[]>(() => {
+    const byCategory = new Map<string, Record<string, number>>();
+    for (const f of this.findings()) {
+      const values = byCategory.get(f.category) ?? {};
+      values[f.severity] = (values[f.severity] ?? 0) + 1;
+      byCategory.set(f.category, values);
+    }
+    return CATEGORY_ORDER.filter((c) => byCategory.has(c)).map((c) => ({
+      key: c,
+      label: CATEGORY_LABEL[c] ?? c,
+      values: byCategory.get(c)!,
+    }));
+  });
+
+  /** Archivos ordenados por gravedad acumulada (suma del rango de severidad), los 8 primeros. */
+  readonly hotspotRows = computed<VizRow[]>(() => {
+    const byFile = new Map<string, { values: Record<string, number>; weight: number; count: number }>();
+    for (const f of this.findings()) {
+      if (!f.filePath) {
+        continue;
+      }
+      const entry = byFile.get(f.filePath) ?? { values: {}, weight: 0, count: 0 };
+      entry.values[f.severity] = (entry.values[f.severity] ?? 0) + 1;
+      entry.weight += SEVERITY_META[f.severity].rank;
+      entry.count += 1;
+      byFile.set(f.filePath, entry);
+    }
+    return [...byFile.entries()]
+      .sort((a, b) => b[1].weight - a[1].weight || b[1].count - a[1].count)
+      .slice(0, 8)
+      .map(([path, entry]) => {
+        const cut = path.lastIndexOf('/');
+        return {
+          key: path,
+          label: cut >= 0 ? path.slice(cut + 1) : path,
+          sublabel: cut >= 0 ? path.slice(0, cut) : undefined,
+          values: entry.values,
+        };
+      });
+  });
+
   readonly filteredFindings = computed(() => {
     const severity = this.severityFilter();
     const category = this.categoryFilter();
     const text = this.textFilter().trim().toLowerCase();
+    const origin = this.originFilter();
     return this.findings()
+      .filter((f) => !origin || (origin === 'RULES' ? f.aiVerdict === null : f.aiVerdict === origin))
       .filter((f) => !severity || f.severity === severity)
       .filter((f) => !category || f.category === category)
       .filter(
@@ -378,9 +520,15 @@ export class ReportComponent {
     return SEVERITY_META[severity].label;
   }
 
-  /** Los errores nuevos que encuentra Claude usan reglas AI-*. */
-  isAiFinding(finding: Finding): boolean {
-    return finding.ruleId.startsWith('AI-');
+  readonly displayTitle = displayTitle;
+
+  /** Desde la seccion de IA: filtra la tabla por ese veredicto y la lleva a la vista. */
+  showOrigin(verdict: AiVerdict): void {
+    this.severityFilter.set('');
+    this.categoryFilter.set('');
+    this.textFilter.set('');
+    this.originFilter.set(verdict);
+    this.findingsSection()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   categoryLabel(category: string): string {

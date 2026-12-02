@@ -91,9 +91,18 @@ public class AnalysisEngine {
             }
         }
 
+        // Nota "solo reglas", antes de que la IA corrija nada: permite mostrar cuanto cambio.
+        QualityScore staticScore = null;
+        ReviewSummary review = null;
+        if (!reviewers.isEmpty()) {
+            staticScore = scoreCalculator.calculate(collector.findings(), collector.metrics(), collector.gauges());
+        }
         for (FindingReviewer reviewer : reviewers) {
             try {
-                reviewer.review(context, collector);
+                ReviewSummary summary = reviewer.review(context, collector);
+                if (summary != null) {
+                    review = summary;
+                }
             } catch (RuntimeException e) {
                 // La revision es un extra: si falla se conservan los hallazgos estaticos.
                 log.warn("El revisor {} fallo: {}", reviewer.id(), e.toString());
@@ -109,7 +118,8 @@ public class AnalysisEngine {
                 projectName, units.size(), findings.size(), score.overallScore(), score.grade(), duration);
 
         return new EngineOutcome(findings, collector.metrics(), languages, score,
-                collector.gauges(), collector.suppressedByRule(), units.size(), duration);
+                collector.gauges(), collector.suppressedByRule(), units.size(), duration,
+                review == null ? null : staticScore, review);
     }
 
     /** Primero lo mas grave y, a igual gravedad, lo mas fiable. */

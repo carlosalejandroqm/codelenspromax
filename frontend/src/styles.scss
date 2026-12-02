@@ -282,6 +282,27 @@ code, pre, .mono {
   background: color-mix(in oklab, var(--status-critical) 10%, var(--surface-1));
 }
 
+.alert--warning {
+  display: block;
+  border-color: color-mix(in oklab, var(--status-warning) 55%, var(--border));
+  background: color-mix(in oklab, var(--status-warning) 10%, var(--surface-1));
+}
+
+/* Boton con aspecto de enlace, para acciones secundarias dentro de tarjetas. */
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -289,4 +310,150 @@ code, pre, .mono {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ==========================================================================
+   Piezas comunes de los graficos (cl-stacked-bars, cl-segmented-bar, cl-dumbbell)
+   - Leyenda: siempre con 2+ series; marca con swatch, texto con tokens de texto.
+   - Tooltip: valor primero (fuerte), etiqueta despues; clave de linea, no caja.
+   - Vista de tabla: equivalente accesible de cada grafico.
+   ========================================================================== */
+
+.viz {
+  position: relative;
+  display: block;
+}
+
+.viz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.viz-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.viz-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.viz-legend__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.viz-tip {
+  position: absolute;
+  z-index: 20;
+  min-width: 170px;
+  max-width: 280px;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  font-size: 0.78rem;
+  pointer-events: none;
+  transform: translate(12px, -50%);
+}
+
+.viz-tip--left {
+  transform: translate(calc(-100% - 12px), -50%);
+}
+
+.viz-tip__title {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.viz-tip__row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  line-height: 1.6;
+}
+
+.viz-tip__key {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.viz-tip__value {
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  min-width: 2.2ch;
+}
+
+.viz-tip__label {
+  color: var(--text-secondary);
+}
+
+.viz-tip__row--total {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--grid);
+}
+
+.viz-table {
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+
+  summary {
+    cursor: pointer;
+    color: var(--text-muted);
+    width: fit-content;
+  }
+
+  summary:hover {
+    color: var(--accent);
+  }
+
+  table {
+    width: 100%;
+    margin-top: 0.5rem;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    padding: 0.3rem 0.5rem;
+    border-bottom: 1px solid var(--grid);
+    text-align: right;
+  }
+
+  th:first-child,
+  td:first-child {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  th {
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+}
+
+.viz-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }
